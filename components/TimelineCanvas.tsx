@@ -278,6 +278,22 @@ export default function TimelineCanvas({
     }
   }, [zoomLevel, panOffset]);
 
+  // Precompute vertical layout to avoid overlaps (simple fixed bands)
+  const verticalLayout = useMemo(() => {
+    const phaseHeight = 120;
+    const taskHeight = 100;
+    const gutter = 40;
+    const layout: Record<string, { phaseTop: number }> = {};
+    let cursor = 0;
+
+    phases.forEach((phase) => {
+      layout[phase.id] = { phaseTop: cursor };
+      cursor += phaseHeight + phase.tasks.length * taskHeight + gutter;
+    });
+
+    return { layout, phaseHeight, taskHeight, totalHeight: cursor };
+  }, [phases]);
+
   // Get visible items based on zoom level - memoized for performance
   const visibleItems = useMemo(() => {
     if (zoomLevel < 5) {
@@ -736,6 +752,7 @@ export default function TimelineCanvas({
           className="relative"
           style={{
             height: "100%",
+            minHeight: `${verticalLayout.totalHeight + 80}px`,
             paddingTop: "20px",
             contain: "layout style paint",
             willChange: isDragging || isPinching ? "contents" : "auto",
@@ -749,21 +766,19 @@ export default function TimelineCanvas({
               : `task-${(item.data as Task).id}`;
             const isHovered = hoveredItem === itemId;
 
-            // Calculate vertical position and get parent phase for tasks
+            // Calculate vertical position using precomputed vertical bands to avoid overlap
             let top = 0;
             let parentPhase: Phase | null = null;
             if (isPhase) {
-              // Find phase index for stacking
-              const phaseIndex = phases.findIndex((p) => p.id === (item.data as Phase).id);
-              top = phaseIndex * 60;
+              const phase = item.data as Phase;
+              top = verticalLayout.layout[phase.id]?.phaseTop ?? 0;
             } else if (isTask) {
-              // Find task index within its phase
               const task = item.data as Task;
               parentPhase = phases.find((p) => p.tasks.some((t) => t.id === task.id)) || null;
               if (parentPhase) {
                 const taskIndex = parentPhase.tasks.findIndex((t) => t.id === task.id);
-                const phaseIndex = phases.findIndex((p) => p.id === parentPhase!.id);
-                top = phaseIndex * 60 + 50 + taskIndex * 40;
+                const phaseTop = verticalLayout.layout[parentPhase.id]?.phaseTop ?? 0;
+                top = phaseTop + verticalLayout.phaseHeight + taskIndex * verticalLayout.taskHeight;
               }
             }
 
@@ -792,12 +807,11 @@ export default function TimelineCanvas({
             return (
               <div
                 key={itemId}
-                className={`absolute rounded-lg cursor-pointer ${
-                  isPhase ? "h-12" : "h-8"
-                } ${isHovered ? "ring-2 ring-white/50" : ""}`}
+                className={`absolute rounded-lg cursor-pointer ${isHovered ? "ring-2 ring-white/50" : ""}`}
                 style={{
                   transform: `translate3d(${item.x}px, ${top}px, 0)`,
-                  width: `${Math.max(20, item.width)}px`,
+                  width: `${Math.max(60, item.width)}px`,
+                  minHeight: isPhase ? 110 : 90,
                   willChange: isDragging || isPinching ? 'transform' : 'auto',
                   transition: isDragging || isPinching ? 'none' : 'transform 0.1s ease-out',
                   backgroundColor: phaseBgColor,
@@ -828,35 +842,30 @@ export default function TimelineCanvas({
                   />
                 )}
                 
-                <div className="p-2 h-full flex items-center overflow-hidden relative">
+                <div className="px-4 py-4 h-full flex items-start overflow-visible relative">
                   <div
                     className={`w-2 h-full rounded ${getStatusColor(
                       (item.data as Phase | Task).status
-                    )} mr-2 flex-shrink-0`}
+                    )} mr-3 flex-shrink-0`}
                   />
                   <div className="flex-1 min-w-0">
                     <div
-                      className={`font-semibold text-white truncate ${
+                      className={`font-semibold text-white ${
                         zoomLevel < 5
-                          ? "text-xs"
+                          ? "text-[11px]"
                           : zoomLevel < 10
                           ? "text-sm"
-                          : "text-base"
+                          : "text-sm"
                       }`}
                       style={{
                         color: isPhase ? campaignColor : '#ffffff',
+                        lineHeight: 1.3,
+                        wordBreak: 'break-word',
+                        whiteSpace: 'normal',
                       }}
                     >
                       {isPhase ? (item.data as Phase).name : (item.data as Task).name}
                     </div>
-                    {isTask &&
-                      (item.data as Task).description &&
-                      zoomLevel > 10 &&
-                      item.width > 100 && (
-                        <div className="text-xs text-gray-300 truncate">
-                          {(item.data as Task).description}
-                        </div>
-                      )}
                   </div>
                 </div>
               </div>
