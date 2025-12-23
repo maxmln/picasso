@@ -4,7 +4,8 @@ import { useState, useCallback } from "react";
 import TimelineCanvas from "./TimelineCanvas";
 import TimelineControls from "./TimelineControls";
 import TimelineDetails from "./TimelineDetails";
-import { Phase, TimeRange } from "@/types/timeline";
+import TimelineSidebar from "./TimelineSidebar";
+import { Phase, Task, TimeRange } from "@/types/timeline";
 
 // Mock data - in production, fetch from API
 // Helper to create dates relative to today
@@ -17,163 +18,172 @@ const getDate = (daysFromToday: number) => {
 
 const mockPhases: Phase[] = [
   {
-    id: "phase1",
-    name: "Planning & Design",
-    description: "Initial planning and system design phase",
+    id: "campaign1",
+    name: "Summer Product Launch",
+    description: "Q3 product launch campaign targeting new customers",
     startDate: getDate(-30), // 30 days ago
-    endDate: getDate(15), // 15 days from now
-    status: "completed",
-    color: "#3b82f6",
-      tasks: [
-      {
-        id: "task1",
-        name: "Requirements Gathering",
-        description: "Collect and document all requirements",
-        startDate: getDate(-30),
-        endDate: getDate(-15),
-        status: "completed",
-        assignee: "John Doe",
-      },
-      {
-        id: "task2",
-        name: "System Architecture Design",
-        description: "Design the overall system architecture",
-        startDate: getDate(-14),
-        endDate: getDate(0),
-        status: "completed",
-        assignee: "Jane Smith",
-      },
-      {
-        id: "task3",
-        name: "UI/UX Design",
-        description: "Create wireframes and design mockups",
-        startDate: getDate(1),
-        endDate: getDate(15),
-        status: "completed",
-        assignee: "Bob Johnson",
-      },
-    ],
-  },
-  {
-    id: "phase2",
-    name: "Development",
-    description: "Core development phase",
-    startDate: getDate(16),
-    endDate: getDate(120),
+    endDate: getDate(30), // 30 days from now
     status: "in-progress",
-    color: "#10b981",
-      tasks: [
+    color: "#3b82f6",
+    tasks: [
       {
-        id: "task4",
-        name: "Backend API Development",
-        description: "Build RESTful APIs and database",
-        startDate: getDate(16),
-        endDate: getDate(60),
+        id: "activity1",
+        name: "Campaign Strategy & Planning",
+        description: "Define target audience and campaign objectives",
+        startDate: getDate(-30),
+        endDate: getDate(-20),
         status: "completed",
-        assignee: "John Doe",
+        assignee: "Sarah Chen",
       },
       {
-        id: "task5",
-        name: "Frontend Development",
-        description: "Build user interface components",
-        startDate: getDate(30),
-        endDate: getDate(90),
+        id: "activity2",
+        name: "Content Creation",
+        description: "Create blog posts, social media content, and landing pages",
+        startDate: getDate(-19),
+        endDate: getDate(-5),
+        status: "completed",
+        assignee: "Mike Rodriguez",
+      },
+      {
+        id: "activity3",
+        name: "Social Media Campaign",
+        description: "Launch social media posts across all platforms",
+        startDate: getDate(-4),
+        endDate: getDate(20),
         status: "in-progress",
-        assignee: "Jane Smith",
+        assignee: "Emma Thompson",
       },
       {
-        id: "task6",
-        name: "Integration Testing",
-        description: "Test integration between frontend and backend",
-        startDate: getDate(91),
-        endDate: getDate(105),
+        id: "activity4",
+        name: "Email Marketing",
+        description: "Send email sequences to subscriber list",
+        startDate: getDate(10),
+        endDate: getDate(30),
         status: "planned",
-        assignee: "Bob Johnson",
-      },
-      {
-        id: "task7",
-        name: "Performance Optimization",
-        description: "Optimize application performance",
-        startDate: getDate(106),
-        endDate: getDate(120),
-        status: "planned",
-        assignee: "Alice Williams",
+        assignee: "David Kim",
       },
     ],
   },
   {
-    id: "phase3",
-    name: "Testing & QA",
-    description: "Comprehensive testing and quality assurance",
-    startDate: getDate(121),
-    endDate: getDate(180),
+    id: "campaign2",
+    name: "Holiday Promotion",
+    description: "End-of-year holiday sales campaign",
+    startDate: getDate(31),
+    endDate: getDate(90),
+    status: "planned",
+    color: "#10b981",
+    tasks: [
+      {
+        id: "activity5",
+        name: "Promotional Content Design",
+        description: "Design holiday-themed banners and graphics",
+        startDate: getDate(31),
+        endDate: getDate(50),
+        status: "planned",
+        assignee: "Lisa Park",
+      },
+      {
+        id: "activity6",
+        name: "Paid Advertising",
+        description: "Launch Google Ads and Facebook Ads campaigns",
+        startDate: getDate(45),
+        endDate: getDate(75),
+        status: "planned",
+        assignee: "James Wilson",
+      },
+      {
+        id: "activity7",
+        name: "Influencer Partnerships",
+        description: "Collaborate with influencers for product promotion",
+        startDate: getDate(50),
+        endDate: getDate(85),
+        status: "planned",
+        assignee: "Olivia Martinez",
+      },
+      {
+        id: "activity8",
+        name: "Analytics & Reporting",
+        description: "Monitor campaign performance and generate reports",
+        startDate: getDate(60),
+        endDate: getDate(90),
+        status: "planned",
+        assignee: "Ryan Taylor",
+      },
+    ],
+  },
+  {
+    id: "campaign3",
+    name: "Brand Awareness Campaign",
+    description: "Increase brand visibility and market presence",
+    startDate: getDate(91),
+    endDate: getDate(150),
     status: "planned",
     color: "#f59e0b",
-      tasks: [
+    tasks: [
       {
-        id: "task8",
-        name: "Unit Testing",
-        description: "Write and execute unit tests",
-        startDate: getDate(121),
-        endDate: getDate(150),
+        id: "activity9",
+        name: "PR & Media Outreach",
+        description: "Pitch stories to media outlets and publications",
+        startDate: getDate(91),
+        endDate: getDate(120),
         status: "planned",
-        assignee: "Bob Johnson",
+        assignee: "Sophie Anderson",
       },
       {
-        id: "task9",
-        name: "Integration Testing",
-        description: "Test system integration",
+        id: "activity10",
+        name: "Podcast Appearances",
+        description: "Schedule and prepare for podcast interviews",
+        startDate: getDate(100),
+        endDate: getDate(130),
+        status: "planned",
+        assignee: "Alex Johnson",
+      },
+      {
+        id: "activity11",
+        name: "Webinar Series",
+        description: "Host educational webinars on industry topics",
+        startDate: getDate(110),
+        endDate: getDate(150),
+        status: "planned",
+        assignee: "Maria Garcia",
+      },
+    ],
+  },
+  {
+    id: "campaign4",
+    name: "Customer Retention Program",
+    description: "Engage existing customers with loyalty programs",
+    startDate: getDate(151),
+    endDate: getDate(180),
+    status: "planned",
+    color: "#8b5cf6",
+    tasks: [
+      {
+        id: "activity12",
+        name: "Loyalty Program Design",
+        description: "Design rewards and benefits structure",
         startDate: getDate(151),
         endDate: getDate(165),
         status: "planned",
-        assignee: "Alice Williams",
+        assignee: "Chris Lee",
       },
       {
-        id: "task10",
-        name: "User Acceptance Testing",
-        description: "Conduct UAT with stakeholders",
-        startDate: getDate(166),
+        id: "activity13",
+        name: "Customer Surveys",
+        description: "Collect feedback and measure satisfaction",
+        startDate: getDate(160),
+        endDate: getDate(175),
+        status: "planned",
+        assignee: "Jennifer Brown",
+      },
+      {
+        id: "activity14",
+        name: "Retention Email Campaign",
+        description: "Send personalized retention emails to customers",
+        startDate: getDate(170),
         endDate: getDate(180),
         status: "planned",
-        assignee: "John Doe",
-      },
-    ],
-  },
-  {
-    id: "phase4",
-    name: "Deployment & Launch",
-    description: "Deploy to production and launch",
-    startDate: getDate(181),
-    endDate: getDate(240),
-    status: "planned",
-    color: "#8b5cf6",
-      tasks: [
-      {
-        id: "task11",
-        name: "Production Setup",
-        description: "Set up production infrastructure",
-        startDate: getDate(181),
-        endDate: getDate(210),
-        status: "planned",
-        assignee: "Jane Smith",
-      },
-      {
-        id: "task12",
-        name: "Deployment",
-        description: "Deploy application to production",
-        startDate: getDate(211),
-        endDate: getDate(225),
-        status: "planned",
-        assignee: "John Doe",
-      },
-      {
-        id: "task13",
-        name: "Monitoring Setup",
-        description: "Set up monitoring and alerting",
-        startDate: getDate(226),
-        endDate: getDate(240),
-        status: "planned",
-        assignee: "Bob Johnson",
+        assignee: "Tom Davis",
       },
     ],
   },
@@ -185,26 +195,39 @@ export default function TimelineView() {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   
-  // Calculate initial zoom to show ~12 months nicely
-  const initialZoom = 5;
-  const pixelsPerDay = Math.max(2, initialZoom * 0.1);
+  // Calculate initial zoom to show ~3 months (90 days)
+  // This fits within the 1 week to 1 year constraint
+  const canvasWidth = 1200; // approximate, will be adjusted
+  const initialZoom = canvasWidth / (90 * 0.1); // Show 90 days initially
   
   // Initial pan offset: start at today (0 offset means today is at x=0)
+  const [phases, setPhases] = useState<Phase[]>(mockPhases);
   const [zoomLevel, setZoomLevel] = useState(initialZoom);
   const [panOffset, setPanOffset] = useState(0);
   const [selectedRange, setSelectedRange] = useState<TimeRange | null>(null);
   const [visibleRange, setVisibleRange] = useState<{ start: Date; end: Date } | null>(null);
+  const [selectedItem, setSelectedItem] = useState<{ type: "phase" | "task"; data: Phase | Task } | null>(null);
 
-  const handleZoomIn = useCallback(() => {
-    setZoomLevel((prev) => Math.min(100, prev + 1));
-  }, []);
 
   const handleZoomOut = useCallback(() => {
-    setZoomLevel((prev) => Math.max(1, prev - 1));
+    // Zoom out: show more time (1 year max)
+    const canvasWidth = 1200; // approximate
+    const minZoom = (canvasWidth / (365 * 0.1)); // 1 year = most zoomed out
+    setZoomLevel((prev) => Math.max(minZoom, prev - 1));
+  }, []);
+
+  const handleZoomIn = useCallback(() => {
+    // Zoom in: show less time (1 week min)
+    const canvasWidth = 1200; // approximate
+    const maxZoom = (canvasWidth / (7 * 0.1)); // 1 week = most zoomed in
+    setZoomLevel((prev) => Math.min(maxZoom, prev + 1));
   }, []);
 
   const handleZoomReset = useCallback(() => {
-    setZoomLevel(5);
+    // Reset to show ~3 months
+    const canvasWidth = 1200;
+    const threeMonthsZoom = (canvasWidth / (90 * 0.1));
+    setZoomLevel(threeMonthsZoom);
   }, []);
 
   const handlePanLeft = useCallback(() => {
@@ -229,9 +252,9 @@ export default function TimelineView() {
       <header className="bg-gray-900 border-b border-gray-800 px-6 py-4">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-white">Project Timeline</h1>
+            <h1 className="text-2xl font-bold text-white">Marketing Campaign Timeline</h1>
             <p className="text-gray-400 text-sm mt-1">
-              Interactive timeline for project phases and task communication
+              Interactive timeline for marketing campaigns and activities
             </p>
           </div>
         </div>
@@ -253,10 +276,17 @@ export default function TimelineView() {
 
       {/* Main Content */}
       <div className="flex-1 flex overflow-hidden">
+        {/* Left Sidebar */}
+        <TimelineSidebar
+          phases={phases}
+          onPhasesChange={setPhases}
+          onItemClick={setSelectedItem}
+        />
+
         {/* Timeline Canvas */}
         <div className="flex-1 relative">
           <TimelineCanvas
-            phases={mockPhases}
+            phases={phases}
             selectedRange={selectedRange}
             onRangeSelect={setSelectedRange}
             zoomLevel={zoomLevel}
@@ -264,11 +294,17 @@ export default function TimelineView() {
             panOffset={panOffset}
             onPanChange={setPanOffset}
             onVisibleRangeChange={setVisibleRange}
+            onItemClick={setSelectedItem}
           />
         </div>
 
         {/* Details Panel */}
-        <TimelineDetails phases={mockPhases} selectedRange={selectedRange} />
+        <TimelineDetails 
+          phases={phases} 
+          selectedRange={selectedRange}
+          selectedItem={selectedItem}
+          onCloseItem={() => setSelectedItem(null)}
+        />
       </div>
     </div>
   );
