@@ -13,6 +13,8 @@ interface TimelineCanvasProps {
   onPanChange: (offset: number) => void;
   onVisibleRangeChange?: (range: { start: Date; end: Date } | null) => void;
   onItemClick?: (item: { type: "phase" | "task"; data: Phase | Task }) => void;
+  selectedItem?: { type: "phase" | "task"; data: Phase | Task } | null;
+  onCanvasClick?: () => void;
 }
 
 export default function TimelineCanvas({
@@ -25,6 +27,8 @@ export default function TimelineCanvas({
   onPanChange,
   onVisibleRangeChange,
   onItemClick,
+  selectedItem,
+  onCanvasClick,
 }: TimelineCanvasProps) {
   const canvasRef = useRef<HTMLDivElement>(null);
   const animationFrameRef = useRef<number | null>(null);
@@ -39,6 +43,7 @@ export default function TimelineCanvas({
   const [initialPinchDistance, setInitialPinchDistance] = useState<number | null>(null);
   const [initialZoom, setInitialZoom] = useState<number>(5);
   const [isPinching, setIsPinching] = useState(false);
+  const [headerWidth, setHeaderWidth] = useState<number>(1200);
 
   // Calculate timeline bounds - always use today as reference
   const today = new Date();
@@ -63,6 +68,15 @@ export default function TimelineCanvas({
     [timelineStart, pixelsPerDay, panOffset]
   );
 
+  // Convert date to pixel position without pan (for header)
+  const dateToPixelBase = useCallback(
+    (date: Date) => {
+      const daysFromStart = (date.getTime() - timelineStart.getTime()) / (24 * 60 * 60 * 1000);
+      return daysFromStart * pixelsPerDay;
+    },
+    [timelineStart, pixelsPerDay]
+  );
+
   // Convert pixel position to date
   const pixelToDate = useCallback(
     (pixel: number) => {
@@ -71,6 +85,15 @@ export default function TimelineCanvas({
       return new Date(timelineStart.getTime() + daysFromStart * 24 * 60 * 60 * 1000);
     },
     [timelineStart, pixelsPerDay, panOffset]
+  );
+
+  // Convert pixel (no pan) to date
+  const pixelToDateBase = useCallback(
+    (pixel: number) => {
+      const daysFromStart = pixel / pixelsPerDay;
+      return new Date(timelineStart.getTime() + daysFromStart * 24 * 60 * 60 * 1000);
+    },
+    [timelineStart, pixelsPerDay]
   );
 
   // Handle mouse down for panning or selection
@@ -278,66 +301,68 @@ export default function TimelineCanvas({
     }
   }, [zoomLevel, panOffset]);
 
-  // Precompute vertical layout to avoid overlaps (simple fixed bands)
-  const verticalLayout = useMemo(() => {
-    const phaseHeight = 120;
-    const taskHeight = 100;
-    const gutter = 40;
-    const layout: Record<string, { phaseTop: number }> = {};
-    let cursor = 0;
+  // Get visible items - only tasks (phase boxes removed)
+  const visibleItems = useMemo(() => {
+    const items: Array<{
+      type: "task";
+      data: Task;
+      x: number;
+      width: number;
+      phaseId: string;
+    }> = [];
 
     phases.forEach((phase) => {
-      layout[phase.id] = { phaseTop: cursor };
-      cursor += phaseHeight + phase.tasks.length * taskHeight + gutter;
-    });
-
-    return { layout, phaseHeight, taskHeight, totalHeight: cursor };
-  }, [phases]);
-
-  // Get visible items based on zoom level - memoized for performance
-  const visibleItems = useMemo(() => {
-    if (zoomLevel < 5) {
-      // Show only phases
-      return phases.map((phase) => ({
-        type: "phase" as const,
-        data: phase,
-        x: dateToPixel(phase.startDate),
-        width: dateToPixel(phase.endDate) - dateToPixel(phase.startDate),
-      }));
-    } else {
-      // Show tasks
-      const items: Array<{
-        type: "phase" | "task";
-        data: Phase | Task;
-        x: number;
-        width: number;
-        phaseId?: string;
-      }> = [];
-
-      phases.forEach((phase) => {
-        // Add phase as background
+      phase.tasks.forEach((task) => {
         items.push({
-          type: "phase",
-          data: phase,
-          x: dateToPixel(phase.startDate),
-          width: dateToPixel(phase.endDate) - dateToPixel(phase.startDate),
-        });
-
-        // Add tasks
-        phase.tasks.forEach((task) => {
-          items.push({
-            type: "task",
-            data: task,
-            x: dateToPixel(task.startDate),
-            width: dateToPixel(task.endDate) - dateToPixel(task.startDate),
-            phaseId: phase.id,
-          });
+          type: "task",
+          data: task,
+          x: dateToPixel(task.startDate),
+          width: dateToPixel(task.endDate) - dateToPixel(task.startDate),
+          phaseId: phase.id,
         });
       });
+    });
 
-      return items;
-    }
-  }, [phases, zoomLevel, dateToPixel]);
+    return items;
+  }, [phases, dateToPixel]);
+
+  // Global lane packing (no swimlanes): pack tasks into vertical lanes based on overlap
+  const packedItems = useMemo(() => {
+    const itemsWithWidth = visibleItems.map((item) => ({
+      ...item,
+      effWidth: Math.max(40, item.width),
+    }));
+
+    const sorted = [...itemsWithWidth].sort((a, b) => a.x - b.x);
+    const lanes: Array<typeof itemsWithWidth> = [];
+
+    sorted.forEach((item) => {
+      const itemStart = item.x;
+      const itemEnd = item.x + (item as any).effWidth;
+      let laneIndex = 0;
+      while (true) {
+        const lane = lanes[laneIndex];
+        const overlaps = lane?.some((l) => {
+          const lStart = l.x;
+          const lEnd = l.x + (l as any).effWidth;
+          return itemStart < lEnd && itemEnd > lStart;
+        });
+        if (!overlaps) {
+          if (!lanes[laneIndex]) lanes[laneIndex] = [];
+          lanes[laneIndex].push(item as any);
+          (item as any).lane = laneIndex;
+          break;
+        }
+        laneIndex += 1;
+      }
+    });
+
+    const laneCount = lanes.length || 1;
+    return {
+      items: sorted as Array<(typeof itemsWithWidth)[number] & { lane: number }>,
+      laneCount,
+    };
+  }, [visibleItems]);
 
   const getStatusColor = (status: string) => {
     const colors: Record<string, string> = {
@@ -388,55 +413,35 @@ export default function TimelineCanvas({
     };
   }, []);
 
-  // Generate time markers with smart spacing and logical boundaries
-  // Only generate markers for visible viewport to prevent crashes
-  // Memoized for performance
+  // Generate time markers (base positions, no pan). Regenerate based on visible range for infinite scrolling.
   const timeMarkers = useMemo(() => {
     const markers: Array<{ x: number; isMajor: boolean; date: Date }> = [];
-    const canvasWidth = canvasRef.current?.clientWidth || 0;
+    const canvasWidth = canvasRef.current?.clientWidth || 1200;
+    const buffer = canvasWidth * 2; // Larger buffer for infinite scrolling
     
-    if (!canvasWidth) return markers;
-    
-    // Calculate visible date range first
-    const visibleStartDate = pixelToDate(-200); // Buffer before viewport
-    const visibleEndDate = pixelToDate(canvasWidth + 200); // Buffer after viewport
+    // Calculate visible date range (accounts for panOffset)
+    const visibleStartPixel = -buffer;
+    const visibleEndPixel = canvasWidth + buffer;
+    const visibleStartDate = pixelToDate(visibleStartPixel);
+    const visibleEndDate = pixelToDate(visibleEndPixel);
     
     // Minimum spacing between markers in pixels (to avoid clutter)
     const minMarkerSpacing = 40;
     
-    // Determine marker strategy based on zoom level
-    let showMonths = false;
-    let showWeeks = false;
-    let showDays = false;
-    let showHours = false;
-    
-    if (zoomLevel < 2) {
-      // Very zoomed out - show only month boundaries
-      showMonths = true;
-    } else if (zoomLevel < 5) {
-      // Medium zoom - show months (major) and weeks (minor)
-      showMonths = true;
-      showWeeks = true;
-    } else if (zoomLevel < 10) {
-      // Zoomed in - show weeks (major) and days (minor)
-      showWeeks = true;
-      showDays = true;
-    } else if (zoomLevel < 20) {
-      // Very zoomed in - show days (major) and some hours
-      showDays = true;
-      showHours = true;
-    } else {
-      // Extremely zoomed in - show days and hours
-      showDays = true;
-      showHours = true;
-    }
+    // Strategy: always show months, and exactly 3 week markers between months.
+    // Do not add extra markers when zooming in (no days/hours).
+    const showMonths = true;
+    const showWeeks = true;
+    const showDays = false;
+    const showHours = false;
 
     // Helper to add marker if it's spaced properly
     const addMarker = (date: Date, isMajor: boolean) => {
-      const x = dateToPixel(date);
+      // Use base position (without pan) for marker x, then translate with panOffset in render
+      const x = dateToPixelBase(date);
       
-      // Check if marker is in viewport and properly spaced
-      if (x >= -200 && x <= canvasWidth + 200) {
+      // Check if marker date is within buffered visible range
+      if (date >= visibleStartDate && date <= visibleEndDate) {
         // Check minimum spacing from last marker
         if (markers.length === 0 || Math.abs(x - markers[markers.length - 1].x) >= minMarkerSpacing) {
           markers.push({ x, isMajor, date: new Date(date) });
@@ -446,17 +451,23 @@ export default function TimelineCanvas({
       return false;
     };
 
-    // Start from beginning of visible range
-    const start = new Date(visibleStartDate);
-    start.setHours(0, 0, 0, 0);
-    start.setMinutes(0, 0, 0);
+    // Extend range for infinite scrolling - generate months before and after visible range
+    const extendedStart = new Date(visibleStartDate);
+    extendedStart.setMonth(extendedStart.getMonth() - 2); // 2 months before
+    extendedStart.setDate(1);
+    extendedStart.setHours(0, 0, 0, 0);
     
-    // Generate month boundaries (major markers)
+    const extendedEnd = new Date(visibleEndDate);
+    extendedEnd.setMonth(extendedEnd.getMonth() + 2); // 2 months after
+    extendedEnd.setDate(1);
+    extendedEnd.setHours(0, 0, 0, 0);
+    
+    // Generate month boundaries (major markers) - infinite scrolling
     if (showMonths) {
-      const monthStart = new Date(start);
+      const monthStart = new Date(extendedStart);
       monthStart.setDate(1); // First day of month
       
-      for (let d = new Date(monthStart); d <= visibleEndDate; ) {
+      for (let d = new Date(monthStart); d <= extendedEnd; ) {
         addMarker(d, true);
         // Move to next month
         d.setMonth(d.getMonth() + 1);
@@ -464,32 +475,66 @@ export default function TimelineCanvas({
     }
     
     // Generate week boundaries (major if no months, minor if months shown)
-    if (showWeeks) {
-      const weekStart = new Date(start);
-      // Get to Monday of the week (day 1, where Sunday is 0)
+    // Only show 3 week markers between consecutive months
+    if (showWeeks && showMonths) {
+      // Get all month boundaries in extended range
+      const monthBoundaries: Date[] = [];
+      const monthStart = new Date(extendedStart);
+      monthStart.setDate(1);
+      for (let d = new Date(monthStart); d <= extendedEnd; ) {
+        monthBoundaries.push(new Date(d));
+        d.setMonth(d.getMonth() + 1);
+      }
+      
+      // For each pair of consecutive months, add 3 week markers
+      for (let i = 0; i < monthBoundaries.length - 1; i++) {
+        const monthStartDate = new Date(monthBoundaries[i]);
+        const monthEndDate = new Date(monthBoundaries[i + 1]);
+        
+        // Find the first Monday after the month start
+        let weekDate = new Date(monthStartDate);
+        const dayOfWeek = weekDate.getDay();
+        const daysToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+        weekDate.setDate(weekDate.getDate() + daysToMonday);
+        weekDate.setHours(0, 0, 0, 0);
+        
+        // Add exactly 3 week markers between months
+        let weekCount = 0;
+        while (weekDate < monthEndDate && weekCount < 3) {
+        const x = dateToPixelBase(weekDate);
+          const tooClose = markers.some(m => Math.abs(m.x - x) < minMarkerSpacing);
+          if (!tooClose) {
+            addMarker(weekDate, false); // Minor markers between months
+          }
+          weekDate.setDate(weekDate.getDate() + 7); // Next week
+          weekCount += 1;
+        }
+      }
+    } else if (showWeeks && !showMonths) {
+      // If no months shown, show weeks normally
+      const weekStart = new Date(extendedStart);
       const dayOfWeek = weekStart.getDay();
-      const daysToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek; // Monday is day 1
+      const daysToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
       weekStart.setDate(weekStart.getDate() + daysToMonday);
       weekStart.setHours(0, 0, 0, 0);
       
-      for (let d = new Date(weekStart); d <= visibleEndDate; ) {
-        const x = dateToPixel(d);
-        // Only add if not too close to existing marker
+      for (let d = new Date(weekStart); d <= extendedEnd; ) {
+        const x = dateToPixelBase(d);
         const tooClose = markers.some(m => Math.abs(m.x - x) < minMarkerSpacing);
         if (!tooClose) {
-          addMarker(d, !showMonths); // Major if no months, minor if months shown
+          addMarker(d, true); // Major if no months
         }
-        d.setDate(d.getDate() + 7); // Next week
+        d.setDate(d.getDate() + 7);
       }
     }
     
     // Generate day boundaries
     if (showDays) {
-      const dayStart = new Date(start);
+      const dayStart = new Date(extendedStart);
       dayStart.setHours(0, 0, 0, 0);
       
-      for (let d = new Date(dayStart); d <= visibleEndDate; ) {
-        const x = dateToPixel(d);
+      for (let d = new Date(dayStart); d <= extendedEnd; ) {
+        const x = dateToPixelBase(d);
         // Only add if not too close to existing marker
         const tooClose = markers.some(m => Math.abs(m.x - x) < minMarkerSpacing);
         if (!tooClose) {
@@ -501,11 +546,11 @@ export default function TimelineCanvas({
     
     // Generate hour boundaries (only when very zoomed in)
     if (showHours && zoomLevel > 15) {
-      const hourStart = new Date(start);
+      const hourStart = new Date(extendedStart);
       hourStart.setMinutes(0, 0, 0);
       
-      for (let d = new Date(hourStart); d <= visibleEndDate; ) {
-        const x = dateToPixel(d);
+      for (let d = new Date(hourStart); d <= extendedEnd; ) {
+        const x = dateToPixelBase(d);
         // Only add if not too close to existing marker
         const tooClose = markers.some(m => Math.abs(m.x - x) < minMarkerSpacing);
         if (!tooClose) {
@@ -519,7 +564,7 @@ export default function TimelineCanvas({
     markers.sort((a, b) => a.x - b.x);
     
     return markers;
-  }, [zoomLevel, dateToPixel, pixelToDate]);
+  }, [zoomLevel, panOffset, dateToPixelBase, dateToPixel, pixelToDate]);
 
   return (
     <div
@@ -537,6 +582,11 @@ export default function TimelineCanvas({
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
+      onClick={() => {
+        if (!isDragging && !isSelecting) {
+          onCanvasClick?.();
+        }
+      }}
     >
       {/* Today indicator line - spans full canvas height */}
       {(() => {
@@ -580,16 +630,30 @@ export default function TimelineCanvas({
       {/* Time markers with date labels */}
       <div
         className={`absolute left-0 right-0 bg-gray-900/95 border-b border-gray-700 z-10 ${
-          visibleRange ? "top-6 h-8" : "top-0 h-8"
+          visibleRange ? "top-6 h-14" : "top-0 h-14"
         }`}
         style={{
           contain: "layout style paint",
-          willChange: isDragging || isPinching ? "contents" : "auto",
+          willChange: "transform",
+          overflow: "hidden",
+          backgroundImage:
+            "linear-gradient(180deg, rgba(17,24,39,0.85) 0%, rgba(17,24,39,0.65) 100%)",
         }}
       >
+        {/* Soft edge fades */}
+        <div className="absolute left-0 top-0 bottom-0 w-10 pointer-events-none" style={{background: "linear-gradient(90deg, rgba(17,24,39,0.95), rgba(17,24,39,0))"}} />
+        <div className="absolute right-0 top-0 bottom-0 w-10 pointer-events-none" style={{background: "linear-gradient(270deg, rgba(17,24,39,0.95), rgba(17,24,39,0))"}} />
+
         {/* Timeline ruler line */}
         <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-gray-500" />
         
+        <div
+          className="absolute top-0 bottom-0"
+          style={{
+            transform: `translate3d(${panOffset}px, 0, 0)`,
+            willChange: "transform",
+          }}
+        >
         {(() => {
           // Format date based on zoom level - adapt granularity
           const formatDate = (date: Date, isMajor: boolean) => {
@@ -643,83 +707,149 @@ export default function TimelineCanvas({
             }
           }
 
+          // Track months and years for subtle indicators
+          let lastMonth = -1;
+          let lastYear = -1;
+          const monthYearLabels: Array<{ x: number; month: number; year: number; date: Date }> = [];
+          const yearLabels: Array<{ x: number; year: number; date: Date }> = [];
+
+          // Identify where months and years change
+          markersWithLabels.forEach((marker) => {
+            const date = marker.date;
+            const month = date.getMonth();
+            const year = date.getFullYear();
+            
+            // Check if year changed
+            if (year !== lastYear) {
+              monthYearLabels.push({ x: marker.x, month, year, date: new Date(date) });
+              yearLabels.push({ x: marker.x, year, date: new Date(date) });
+              lastYear = year;
+              lastMonth = month;
+            }
+            // Check if month changed (and year hasn't changed)
+            else if (month !== lastMonth) {
+              monthYearLabels.push({ x: marker.x, month, year, date: new Date(date) });
+              lastMonth = month;
+            }
+          });
+
           // Safety check: limit rendering to prevent crashes
           const markersToRender = timeMarkers.length > 1000 
             ? timeMarkers.filter((m) => m.isMajor).slice(0, 500)
             : timeMarkers;
 
-          return markersToRender.map((marker, idx) => {
-            const shouldShowLabel = markersWithLabels.some(m => m.x === marker.x && m.date.getTime() === marker.date.getTime());
-            
-            return (
-              <div
-                key={idx}
-                className="absolute top-0 h-full flex flex-col items-center pointer-events-none"
-                style={{
-                  transform: `translate3d(${marker.x}px, 0, 0)`,
-                  willChange: 'transform',
-                }}
-              >
-                {/* Marker line */}
+          // Only label major markers (months) for clarity
+          return (
+            <>
+              {/* Year Indicators (top row) */}
+              {yearLabels.map((label, idx) => (
                 <div
-                  className={`absolute bottom-0 ${
-                    marker.isMajor
-                      ? "w-0.5 h-6 bg-gray-300"
-                      : "w-px h-2 bg-gray-600"
-                  }`}
+                  key={`year-${idx}`}
+                  className="absolute pointer-events-none"
                   style={{
-                    opacity: marker.isMajor ? 1 : 0.6,
+                    transform: `translate3d(${label.x}px, 2px, 0)`,
+                    willChange: 'transform',
+                    zIndex: 25,
                   }}
-                />
-                {/* Date label - only show on selected major markers with proper spacing */}
-                {shouldShowLabel && (
-                  <div 
-                    className="absolute bottom-0 text-xs text-gray-300 font-medium whitespace-nowrap"
+                >
+                  <span className="px-1.5 py-0.5 text-[9px] font-semibold text-gray-300 tracking-widest uppercase bg-gray-800/60 border border-gray-700/50 rounded-full shadow-sm">
+                    {label.year}
+                  </span>
+                </div>
+              ))}
+
+              {/* Month Indicators (with vertical dash) */}
+              {monthYearLabels.map((label, idx) => {
+                const monthName = label.date.toLocaleDateString("en-US", { month: "short" });
+                const year = label.year;
+                const isYearChange = idx === 0 || monthYearLabels[idx - 1].year !== year;
+                
+                return (
+                  <div
+                    key={`month-year-${idx}`}
+                    className="absolute pointer-events-none"
                     style={{
-                      transform: 'translateX(-50%) translateY(100%)',
-                      paddingTop: '2px',
+                      transform: `translate3d(${label.x}px, 0, 0)`,
+                      willChange: 'transform',
+                      zIndex: 22,
                     }}
                   >
-                    {formatDate(marker.date, marker.isMajor)}
+                    <div
+                      className={`absolute flex flex-col items-center ${
+                        isYearChange ? 'top-4' : 'top-2'
+                      }`}
+                      style={{
+                        transform: 'translateX(-50%)',
+                      }}
+                    >
+                      <span className={`text-[10px] font-semibold ${
+                        isYearChange 
+                          ? 'text-gray-100' 
+                          : 'text-gray-200'
+                      } tracking-wide`}>
+                        {monthName}
+                      </span>
+                      <span className="mt-0.5 w-[2px] h-7 bg-gray-300/80 rounded-full shadow-sm" />
+                    </div>
                   </div>
-                )}
-              </div>
-            );
-          });
-        })()}
-        
-        {/* Today indicator on ruler */}
-        {(() => {
-          const todayPixel = dateToPixel(today);
-          return (
-            <div
-              className="absolute top-0 h-full flex flex-col items-center pointer-events-none"
-              style={{
-                transform: `translate3d(${todayPixel}px, 0, 0)`,
-                zIndex: 30,
-              }}
-            >
-              <div className="absolute bottom-0 w-1 h-6 bg-blue-500" style={{ boxShadow: '0 0 4px rgba(59, 130, 246, 0.8)' }} />
-              <div 
-                className="absolute bottom-0 text-xs text-blue-400 font-semibold whitespace-nowrap"
-                style={{
-                  transform: 'translateX(-50%) translateY(100%)',
-                  paddingTop: '2px',
-                }}
-              >
-                Today
-              </div>
-            </div>
+                );
+              })}
+
+              {/* Date markers */}
+              {markersToRender.map((marker, idx) => {
+                const showLabel = marker.isMajor && markersWithLabels.some(m => m.x === marker.x && m.date.getTime() === marker.date.getTime());
+                const date = marker.date;
+                const isMonthStart = date.getDate() === 1;
+                
+                return (
+                  <div
+                    key={idx}
+                    className="absolute top-0 h-full flex flex-col items-center pointer-events-none"
+                    style={{
+                      transform: `translate3d(${marker.x}px, 0, 0)`,
+                      willChange: 'transform',
+                    }}
+                  >
+                    {/* Marker line */}
+                    <div
+                      className={`absolute bottom-0 ${
+                        marker.isMajor
+                          ? isMonthStart
+                            ? "w-0.5 h-8 bg-gray-200"
+                            : "w-0.5 h-6 bg-gray-300"
+                          : "w-px h-2 bg-gray-600/60"
+                      }`}
+                      style={{
+                        opacity: marker.isMajor ? 0.6 : 0.35,
+                      }}
+                    />
+                    {/* Date label - only show major markers with spacing */}
+                    {showLabel && (
+                      <div 
+                        className="absolute bottom-0 text-[10px] text-gray-400 font-light whitespace-nowrap"
+                        style={{
+                          transform: 'translateX(-50%) translateY(100%)',
+                          paddingTop: '2px',
+                        }}
+                      >
+                        {formatDate(marker.date, marker.isMajor)}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </>
           );
         })()}
+        </div>
+        
       </div>
 
       {/* Timeline items area */}
       <div
-        className={`absolute left-0 right-0 bottom-0 ${
-          visibleRange ? "top-14" : "top-8"
-        }`}
+        className="absolute left-0 right-0 bottom-0"
         style={{
+          top: visibleRange ? '72px' : '48px',
           transform: "translateZ(0)", // Force GPU layer
           willChange: isDragging || isPinching ? "contents" : "auto",
         }}
@@ -752,38 +882,28 @@ export default function TimelineCanvas({
           className="relative"
           style={{
             height: "100%",
-            minHeight: `${verticalLayout.totalHeight + 80}px`,
+            minHeight: `${packedItems.laneCount * 60 + 80}px`,
             paddingTop: "20px",
             contain: "layout style paint",
             willChange: isDragging || isPinching ? "contents" : "auto",
           }}
         >
-          {visibleItems.map((item, idx) => {
-            const isPhase = item.type === "phase";
-            const isTask = item.type === "task";
-            const itemId = isPhase
-              ? `phase-${(item.data as Phase).id}`
-              : `task-${(item.data as Task).id}`;
+          {packedItems.items.map((item, idx) => {
+            const isPhase = false;
+            const isTask = true;
+            const itemId = `task-${(item.data as Task).id}`;
             const isHovered = hoveredItem === itemId;
+            const isSelected = selectedItem && (
+              (selectedItem.type === "task" && (selectedItem.data as Task).id === (item.data as Task).id) ||
+              (selectedItem.type === "phase" && (selectedItem.data as Phase).id === (item.data as Phase).id)
+            );
 
-            // Calculate vertical position using precomputed vertical bands to avoid overlap
-            let top = 0;
-            let parentPhase: Phase | null = null;
-            if (isPhase) {
-              const phase = item.data as Phase;
-              top = verticalLayout.layout[phase.id]?.phaseTop ?? 0;
-            } else if (isTask) {
-              const task = item.data as Task;
-              parentPhase = phases.find((p) => p.tasks.some((t) => t.id === task.id)) || null;
-              if (parentPhase) {
-                const taskIndex = parentPhase.tasks.findIndex((t) => t.id === task.id);
-                const phaseTop = verticalLayout.layout[parentPhase.id]?.phaseTop ?? 0;
-                top = phaseTop + verticalLayout.phaseHeight + taskIndex * verticalLayout.taskHeight;
-              }
-            }
+            // Global lane-based vertical position
+            const top = (item as any).lane * 60;
+            const parentPhase = phases.find((p) => p.tasks.some((t) => t.id === (item.data as Task).id)) || null;
 
             // Get colors
-            const phase = isPhase ? (item.data as Phase) : parentPhase;
+            const phase = parentPhase;
             const campaignColor = phase?.color || "#3b82f6";
             
             // Convert hex to RGB for opacity variations
@@ -807,16 +927,39 @@ export default function TimelineCanvas({
             return (
               <div
                 key={itemId}
-                className={`absolute rounded-lg cursor-pointer ${isHovered ? "ring-2 ring-white/50" : ""}`}
+                className={`absolute rounded-lg cursor-pointer ${
+                  isSelected 
+                    ? "ring-4 ring-blue-400 ring-offset-2 ring-offset-gray-950" 
+                    : isHovered 
+                    ? "ring-2 ring-white/70" 
+                    : ""
+                }`}
                 style={{
                   transform: `translate3d(${item.x}px, ${top}px, 0)`,
-                  width: `${Math.max(60, item.width)}px`,
-                  minHeight: isPhase ? 110 : 90,
+                  width: `${(item as any).effWidth}px`,
+                  height: '50px',
                   willChange: isDragging || isPinching ? 'transform' : 'auto',
-                  transition: isDragging || isPinching ? 'none' : 'transform 0.1s ease-out',
-                  backgroundColor: phaseBgColor,
-                  border: `2px solid ${phaseBorderColor}`,
-                  boxShadow: isPhase ? `0 2px 4px rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.2)` : 'none',
+                  transition: isDragging || isPinching ? 'none' : 'all 0.2s ease-out',
+                  backgroundColor: isSelected 
+                    ? `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.8)` 
+                    : isHovered 
+                    ? `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${isPhase ? 0.4 : 0.7})` 
+                    : phaseBgColor,
+                  border: `2px solid ${
+                    isSelected 
+                      ? '#60a5fa' 
+                      : isHovered 
+                      ? `rgba(${Math.min(255, rgb.r + 30)}, ${Math.min(255, rgb.g + 30)}, ${Math.min(255, rgb.b + 30)}, 0.9)` 
+                      : phaseBorderColor
+                  }`,
+                  boxShadow: isSelected 
+                    ? `0 0 0 2px rgba(96, 165, 250, 0.3), 0 4px 12px rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.4)` 
+                    : isHovered
+                    ? `0 2px 8px rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.3), 0 0 0 1px rgba(255, 255, 255, 0.1)`
+                    : isPhase 
+                    ? `0 2px 4px rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.2)` 
+                    : 'none',
+                  zIndex: isSelected ? 20 : isHovered ? 10 : 1,
                 }}
                 onMouseEnter={() => setHoveredItem(itemId)}
                 onMouseLeave={() => setHoveredItem(null)}
@@ -830,39 +973,15 @@ export default function TimelineCanvas({
                   }
                 }}
               >
-                {/* Connecting line for tasks to show grouping */}
-                {isTask && parentPhase && (
-                  <div
-                    className="absolute left-0 top-0 bottom-0 w-1"
-                    style={{
-                      backgroundColor: campaignColor,
-                      transform: 'translateX(-4px)',
-                      opacity: 0.5,
-                    }}
-                  />
-                )}
-                
-                <div className="px-4 py-4 h-full flex items-start overflow-visible relative">
-                  <div
-                    className={`w-2 h-full rounded ${getStatusColor(
-                      (item.data as Phase | Task).status
-                    )} mr-3 flex-shrink-0`}
-                  />
-                  <div className="flex-1 min-w-0">
+                <div className="px-3 py-2 h-full flex items-center overflow-hidden relative">
+                  <div className="flex-1 min-w-0 overflow-hidden">
                     <div
-                      className={`font-semibold text-white ${
-                        zoomLevel < 5
-                          ? "text-[11px]"
-                          : zoomLevel < 10
-                          ? "text-sm"
-                          : "text-sm"
-                      }`}
+                      className="font-semibold text-white text-xs truncate"
                       style={{
                         color: isPhase ? campaignColor : '#ffffff',
-                        lineHeight: 1.3,
-                        wordBreak: 'break-word',
-                        whiteSpace: 'normal',
+                        lineHeight: 1.2,
                       }}
+                      title={isPhase ? (item.data as Phase).name : (item.data as Task).name}
                     >
                       {isPhase ? (item.data as Phase).name : (item.data as Task).name}
                     </div>

@@ -6,6 +6,7 @@ import TimelineControls from "./TimelineControls";
 import TimelineDetails from "./TimelineDetails";
 import TimelineSidebar from "./TimelineSidebar";
 import { Phase, Task, TimeRange } from "@/types/timeline";
+import { useEffect } from "react";
 
 // Mock data - in production, fetch from API
 // Helper to create dates relative to today
@@ -207,6 +208,7 @@ export default function TimelineView() {
   const [selectedRange, setSelectedRange] = useState<TimeRange | null>(null);
   const [visibleRange, setVisibleRange] = useState<{ start: Date; end: Date } | null>(null);
   const [selectedItem, setSelectedItem] = useState<{ type: "phase" | "task"; data: Phase | Task } | null>(null);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
 
   const handleZoomOut = useCallback(() => {
@@ -244,10 +246,30 @@ export default function TimelineView() {
 
   const handleClearSelection = useCallback(() => {
     setSelectedRange(null);
+    setSelectedItem(null);
+  }, []);
+
+  // Clear selection with Escape key
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setSelectedItem(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
+  // Prevent body scrolling
+  useEffect(() => {
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = "";
+    };
   }, []);
 
   return (
-    <div className="min-h-screen bg-gray-950 text-white flex flex-col">
+    <div className="min-h-screen bg-gray-950 text-white flex flex-col overflow-hidden h-screen">
       {/* Header */}
       <header className="bg-gray-900 border-b border-gray-800 px-6 py-4">
         <div className="flex items-center justify-between">
@@ -281,6 +303,8 @@ export default function TimelineView() {
           phases={phases}
           onPhasesChange={setPhases}
           onItemClick={setSelectedItem}
+          collapsed={isSidebarCollapsed}
+          onToggle={() => setIsSidebarCollapsed((prev) => !prev)}
         />
 
         {/* Timeline Canvas */}
@@ -295,16 +319,20 @@ export default function TimelineView() {
             onPanChange={setPanOffset}
             onVisibleRangeChange={setVisibleRange}
             onItemClick={setSelectedItem}
+            selectedItem={selectedItem}
+            onCanvasClick={() => setSelectedItem(null)}
           />
         </div>
 
         {/* Details Panel */}
-        <TimelineDetails 
-          phases={phases} 
-          selectedRange={selectedRange}
-          selectedItem={selectedItem}
-          onCloseItem={() => setSelectedItem(null)}
-        />
+        {selectedItem && (
+          <TimelineDetails 
+            phases={phases} 
+            selectedRange={selectedRange}
+            selectedItem={selectedItem}
+            onCloseItem={() => setSelectedItem(null)}
+          />
+        )}
       </div>
     </div>
   );

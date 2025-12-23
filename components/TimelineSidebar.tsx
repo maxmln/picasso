@@ -7,12 +7,16 @@ interface TimelineSidebarProps {
   phases: Phase[];
   onPhasesChange: (phases: Phase[]) => void;
   onItemClick?: (item: { type: "phase" | "task"; data: Phase | Task }) => void;
+  collapsed?: boolean;
+  onToggle?: () => void;
 }
 
 export default function TimelineSidebar({
   phases,
   onPhasesChange,
   onItemClick,
+  collapsed = false,
+  onToggle,
 }: TimelineSidebarProps) {
   const [expandedPhases, setExpandedPhases] = useState<Set<string>>(
     new Set(phases.map((p) => p.id))
@@ -121,12 +125,66 @@ export default function TimelineSidebar({
     return colors[status] || "bg-gray-600";
   };
 
+  const totalTasks = phases.reduce((sum, phase) => sum + phase.tasks.length, 0);
+
+  if (collapsed) {
+    return (
+      <div className="w-14 bg-gray-900 border-r border-gray-800 flex flex-col items-center h-full py-3 gap-4">
+        <button
+          onClick={onToggle}
+          className="p-2 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-200 transition-colors"
+          title="Expand"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
+
+        <div className="flex flex-col items-center gap-2">
+          <div className="flex flex-col items-center">
+            <span className="px-2 py-1 rounded-md bg-gray-800 border border-gray-700 text-[11px] font-semibold text-white">
+              {phases.length}
+            </span>
+            <span className="text-[10px] text-gray-500 mt-0.5">Campaigns</span>
+          </div>
+          <div className="flex flex-col items-center">
+            <span className="px-2 py-1 rounded-md bg-gray-800 border border-gray-700 text-[11px] font-semibold text-white">
+              {totalTasks}
+            </span>
+            <span className="text-[10px] text-gray-500 mt-0.5">Activities</span>
+          </div>
+        </div>
+
+        <button
+          onClick={handleAddPhase}
+          className="p-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-colors mt-auto mb-2"
+          title="Add Campaign"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+          </svg>
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className="w-80 bg-gray-900 border-r border-gray-800 flex flex-col h-full overflow-hidden">
       {/* Header */}
       <div className="p-4 border-b border-gray-800 flex-shrink-0">
         <div className="flex items-center justify-between mb-3">
-          <h2 className="text-lg font-semibold text-white">Campaigns</h2>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={onToggle}
+              className="p-2 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-200 transition-colors"
+              title="Collapse"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+              </svg>
+            </button>
+            <h2 className="text-lg font-semibold text-white">Campaigns</h2>
+          </div>
           <button
             onClick={handleAddPhase}
             className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-sm rounded-lg transition-colors flex items-center gap-1"
@@ -356,3 +414,4 @@ export default function TimelineSidebar({
     </div>
   );
 }
+

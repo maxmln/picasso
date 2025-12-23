@@ -214,27 +214,10 @@ export default function TimelineDetails({ phases, selectedRange, selectedItem, o
     );
   }
 
-  // Show overview if no item is selected
-  if (!selectedRange) {
+  // Show empty state if no item is selected and no range is selected
+  if (!selectedItem && !selectedRange) {
     return (
-      <div className="w-80 bg-gray-900 border-l border-gray-800 p-6">
-        <h3 className="text-lg font-semibold text-white mb-4">Campaign Overview</h3>
-        <p className="text-gray-400 text-sm">
-          Click on a campaign or activity to view details, or select a time range to see items in that period.
-        </p>
-        <div className="mt-6 space-y-4">
-          <div>
-            <div className="text-sm font-semibold text-gray-400 mb-2">Total Campaigns</div>
-            <div className="text-2xl font-bold text-white">{phases.length}</div>
-          </div>
-          <div>
-            <div className="text-sm font-semibold text-gray-400 mb-2">Total Activities</div>
-            <div className="text-2xl font-bold text-white">
-              {phases.reduce((sum, phase) => sum + phase.tasks.length, 0)}
-            </div>
-          </div>
-        </div>
-      </div>
+      <div className="w-80 bg-gray-900 border-l border-gray-800" />
     );
   }
 
