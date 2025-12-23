@@ -486,28 +486,25 @@ export default function TimelineCanvas({
         d.setMonth(d.getMonth() + 1);
       }
       
-      // For each pair of consecutive months, add 3 week markers
+      // For each pair of consecutive months, add exactly 3 evenly spaced week markers
       for (let i = 0; i < monthBoundaries.length - 1; i++) {
         const monthStartDate = new Date(monthBoundaries[i]);
         const monthEndDate = new Date(monthBoundaries[i + 1]);
         
-        // Find the first Monday after the month start
-        let weekDate = new Date(monthStartDate);
-        const dayOfWeek = weekDate.getDay();
-        const daysToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-        weekDate.setDate(weekDate.getDate() + daysToMonday);
-        weekDate.setHours(0, 0, 0, 0);
+        // Calculate the time span between the two months
+        const timeSpan = monthEndDate.getTime() - monthStartDate.getTime();
         
-        // Add exactly 3 week markers between months
-        let weekCount = 0;
-        while (weekDate < monthEndDate && weekCount < 3) {
-        const x = dateToPixelBase(weekDate);
-          const tooClose = markers.some(m => Math.abs(m.x - x) < minMarkerSpacing);
+        // Divide the span into 4 equal parts and place markers at 1/4, 2/4, and 3/4
+        for (let j = 1; j <= 3; j++) {
+          const weekDate = new Date(monthStartDate.getTime() + (timeSpan * j) / 4);
+          weekDate.setHours(0, 0, 0, 0);
+          
+          // Only add if not too close to existing markers
+          const x = dateToPixelBase(weekDate);
+          const tooClose = markers.some(m => Math.abs(m.x - x) < 20);
           if (!tooClose) {
             addMarker(weekDate, false); // Minor markers between months
           }
-          weekDate.setDate(weekDate.getDate() + 7); // Next week
-          weekCount += 1;
         }
       }
     } else if (showWeeks && !showMonths) {
@@ -817,10 +814,10 @@ export default function TimelineCanvas({
                           ? isMonthStart
                             ? "w-0.5 h-8 bg-gray-200"
                             : "w-0.5 h-6 bg-gray-300"
-                          : "w-px h-2 bg-gray-600/60"
+                          : "w-[1.5px] h-4 bg-gray-400"
                       }`}
                       style={{
-                        opacity: marker.isMajor ? 0.6 : 0.35,
+                        opacity: marker.isMajor ? 0.6 : 0.7,
                       }}
                     />
                     {/* Date label - only show major markers with spacing */}
