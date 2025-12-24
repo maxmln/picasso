@@ -12,6 +12,7 @@ import {
   ChevronRightIcon,
   ChevronLeftIcon,
   BuildingOfficeIcon,
+  CubeIcon,
 } from "@heroicons/react/24/outline";
 import logo from "@/app/icon.png";
 import config from "@/config";
@@ -101,6 +102,19 @@ export default function DashboardSidebar() {
           {/* Projects Section */}
           {!collapsed && (
             <>
+              {/* Projects Button */}
+              <Link
+                href="/dashboard"
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200 mb-2 ${
+                  pathname === "/dashboard"
+                    ? "bg-[#252936] text-white"
+                    : "text-gray-300 hover:bg-gray-700/50 hover:text-white"
+                }`}
+              >
+                <CubeIcon className="w-5 h-5 flex-shrink-0" />
+                <span>Projects</span>
+              </Link>
+
               {/* Projects Header */}
               <div className="group">
                 <div className="flex items-center justify-between px-2 py-2 mb-1">
