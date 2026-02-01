@@ -61,4 +61,5 @@ export interface ConfigProps {
     loginUrl: string;
     callbackUrl: string;
   };
+  diagramApiBaseUrl?: string;
 }

@@ -5,9 +5,13 @@ import { MongoDBAdapter } from "@auth/mongodb-adapter";
 import config from "@/config";
 import connectMongo from "./mongo";
 
+// Auth.js requires a secret. Use NEXTAUTH_SECRET in production; fallback for local dev only.
+const secret =
+  process.env.NEXTAUTH_SECRET ||
+  (process.env.NODE_ENV === "development" ? "dev-secret-change-in-production" : undefined);
+
 export const authOptions = {
-  // Set any random key in .env.local
-  secret: process.env.NEXTAUTH_SECRET,
+  secret,
   providers: [
     GoogleProvider({
       // Follow the "Login with Google" tutorial to get your credentials

@@ -48,6 +48,32 @@
   }
 }
 
+/* Dark dashboard theme – TrustMRR color scheme */
+:root {
+  /* Backgrounds: very dark base, slightly lighter surfaces */
+  --dashboard-bg: #121212;
+  --dashboard-surface: #1a1a1a;
+  --dashboard-card: #242424;
+  --dashboard-card-hover: #282828;
+  --dashboard-border: #2e2e2e;
+  /* Text */
+  --dashboard-text: #f0f0f0;
+  --dashboard-text-soft: #cccccc;
+  --dashboard-muted: #a0a0a0;
+  /* Accents */
+  --dashboard-accent: #3b82f6;
+  --dashboard-accent-hover: #2563eb;
+  --dashboard-tag: #f59e0b;
+  --dashboard-positive: #22c55e;
+  --dashboard-negative: #ef4444;
+  /* Optional: light button (Add startup style) */
+  --dashboard-btn-primary-bg: #ffffff;
+  --dashboard-btn-primary-text: #121212;
+  --dashboard-btn-primary-border: #e5e5e5;
+  /* Sidebar width: 16rem expanded, 4rem collapsed (updated by DashboardSidebar) */
+  --dashboard-sidebar-width: 16rem;
+}
+
 html,
 body {
   scroll-behavior: smooth !important;
